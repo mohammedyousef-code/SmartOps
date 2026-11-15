@@ -1,0 +1,81 @@
+# SmartOps - infrastructure de base (Phase 2)
+# Les microservices, Prometheus, Grafana et ChromaDB seront ajoutés dans les phases suivantes.
+name: smartops
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: smartops-mysql
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?définir MYSQL_ROOT_PASSWORD dans .env}
+      USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:?définir USERS_DB_PASSWORD dans .env}
+      TICKETS_DB_PASSWORD: ${TICKETS_DB_PASSWORD:?définir TICKETS_DB_PASSWORD dans .env}
+      INTERVENTIONS_DB_PASSWORD: ${INTERVENTIONS_DB_PASSWORD:?définir INTERVENTIONS_DB_PASSWORD dans .env}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?définir NOTIFICATIONS_DB_PASSWORD dans .env}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?définir AUDIT_DB_PASSWORD dans .env}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?définir AI_DB_PASSWORD dans .env}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./infrastructure/docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - smartops-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: smartops-rabbitmq
+    hostname: smartops-rabbitmq   # les données RabbitMQ sont liées au hostname : ne pas le changer
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?définir RABBITMQ_USER dans .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?définir RABBITMQ_PASSWORD dans .env}
+    ports:
+      - "127.0.0.1:5672:5672"     # AMQP
+      - "127.0.0.1:15672:15672"   # interface de gestion
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    networks:
+      - smartops-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: smartops-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?définir REDIS_PASSWORD dans .env}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartops-net
+
+volumes:
+  mysql_data:
+  rabbitmq_data:
+  redis_data:
+
+networks:
+  smartops-net:
+    driver: bridge

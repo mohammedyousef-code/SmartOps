@@ -1,0 +1,19 @@
+.env
+*.log
+# Java / Maven / Gradle
+target/
+build/
+.gradle/
+# Python
+__pycache__/
+.venv/
+*.pyc
+# Node
+node_modules/
+dist/
+# IDE
+.idea/
+.vscode/
+*.iml
+# Fichiers uploadés en local
+uploads/
