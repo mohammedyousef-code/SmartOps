@@ -1,0 +1,3 @@
+target/
+# Clés JWT : ne jamais committer
+keys/
