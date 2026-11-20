@@ -1,0 +1,67 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: ticket-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3307/smartops_tickets_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:smartops_tickets}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:smartops}
+    password: ${RABBITMQ_PASSWORD}
+    publisher-confirm-type: correlated
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Clé PUBLIQUE du user-service (jamais la clé privée)
+          public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../user-service/keys/public.pem}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  task:
+    scheduling:
+      pool:
+        size: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+smartops:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://localhost:8081}
+  storage:
+    local-dir: ${STORAGE_DIR:./uploads}
+    max-file-size-bytes: 10485760
+  tickets:
+    auto-close-after: 3d
