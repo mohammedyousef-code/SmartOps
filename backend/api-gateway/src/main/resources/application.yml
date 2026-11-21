@@ -1,0 +1,35 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+smartops:
+  jwt:
+    # Clé PUBLIQUE du user-service (jamais la clé privée)
+    public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../user-service/keys/public.pem}
+    issuer: smartops-user-service
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  services:
+    user-url: ${USER_SERVICE_URL:http://localhost:8081}
+    ticket-url: ${TICKET_SERVICE_URL:http://localhost:8082}
+    intervention-url: ${INTERVENTION_SERVICE_URL:http://localhost:8083}
+    notification-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8084}
+    audit-url: ${AUDIT_SERVICE_URL:http://localhost:8085}
+    ai-url: ${AI_SERVICE_URL:http://localhost:8000}

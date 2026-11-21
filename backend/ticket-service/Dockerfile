@@ -7,7 +7,9 @@ RUN mvn -q -B package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system --uid 1001 appuser && mkdir -p /app/uploads && chown appuser /app/uploads
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1001 appuser \
+    && mkdir -p /app/uploads && chown appuser /app/uploads
 COPY --from=build /app/target/*.jar app.jar
 USER appuser
 EXPOSE 8082

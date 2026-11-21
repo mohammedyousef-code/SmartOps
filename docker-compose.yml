@@ -1,8 +1,21 @@
-# SmartOps - infrastructure de base (Phase 2)
-# Les microservices, Prometheus, Grafana et ChromaDB seront ajoutés dans les phases suivantes.
+# SmartOps - infrastructure + services applicatifs
+#
+#   Infrastructure seule (développement, services lancés avec Maven) :
+#       docker compose up -d
+#   Plateforme complète dans Docker :
+#       docker compose --profile apps up -d --build
+#
 name: smartops
 
+x-spring-service: &spring-service
+  restart: unless-stopped
+  networks:
+    - smartops-net
+  environment: &spring-env
+    JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+
 services:
+  # ------------------------------------------------------------------ infrastructure
   mysql:
     image: mysql:8.4
     container_name: smartops-mysql
@@ -39,8 +52,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?définir RABBITMQ_USER dans .env}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?définir RABBITMQ_PASSWORD dans .env}
     ports:
-      - "127.0.0.1:5672:5672"     # AMQP
-      - "127.0.0.1:15672:15672"   # interface de gestion
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -71,10 +84,139 @@ services:
     networks:
       - smartops-net
 
+  # ------------------------------------------------------------------ services applicatifs (profil « apps »)
+  user-service:
+    <<: *spring-service
+    profiles: ["apps"]
+    build: ./backend/user-service
+    container_name: smartops-user-service
+    mem_limit: 512m
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      <<: *spring-env
+      DB_URL: "jdbc:mysql://mysql:3306/smartops_users_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DB_USERNAME: smartops_users
+      DB_PASSWORD: ${USERS_DB_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?définir ADMIN_EMAIL dans .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?définir ADMIN_PASSWORD dans .env}
+      JWT_KEYS_DIR: /keys                    # clé privée : visible de ce service uniquement
+      JWT_PUBLIC_KEY_EXPORT_DIR: /public-keys  # clé publique : partagée avec les autres services
+    volumes:
+      - jwt_private:/keys
+      - jwt_public:/public-keys
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  ticket-service:
+    <<: *spring-service
+    profiles: ["apps"]
+    build: ./backend/ticket-service
+    container_name: smartops-ticket-service
+    mem_limit: 512m
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    environment:
+      <<: *spring-env
+      DB_URL: "jdbc:mysql://mysql:3306/smartops_tickets_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DB_USERNAME: smartops_tickets
+      DB_PASSWORD: ${TICKETS_DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      USER_SERVICE_URL: http://user-service:8081
+      JWT_PUBLIC_KEY_LOCATION: file:/public-keys/public.pem
+      STORAGE_DIR: /app/uploads
+    volumes:
+      - jwt_public:/public-keys:ro
+      - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  intervention-service:
+    <<: *spring-service
+    profiles: ["apps"]
+    build: ./backend/intervention-service
+    container_name: smartops-intervention-service
+    mem_limit: 512m
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    environment:
+      <<: *spring-env
+      DB_URL: "jdbc:mysql://mysql:3306/smartops_interventions_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DB_USERNAME: smartops_interventions
+      DB_PASSWORD: ${INTERVENTIONS_DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      TICKET_SERVICE_URL: http://ticket-service:8082
+      JWT_PUBLIC_KEY_LOCATION: file:/public-keys/public.pem
+    volumes:
+      - jwt_public:/public-keys:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  api-gateway:
+    <<: *spring-service
+    profiles: ["apps"]
+    build: ./backend/api-gateway
+    container_name: smartops-api-gateway
+    mem_limit: 512m
+    depends_on:
+      redis:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    environment:
+      <<: *spring-env
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      USER_SERVICE_URL: http://user-service:8081
+      TICKET_SERVICE_URL: http://ticket-service:8082
+      INTERVENTION_SERVICE_URL: http://intervention-service:8083
+      JWT_PUBLIC_KEY_LOCATION: file:/public-keys/public.pem
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "8080:8080"
+    volumes:
+      - jwt_public:/public-keys:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+
 volumes:
   mysql_data:
   rabbitmq_data:
   redis_data:
+  jwt_private:
+  jwt_public:
+  uploads_data:
 
 networks:
   smartops-net:

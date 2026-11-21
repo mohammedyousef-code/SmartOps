@@ -67,6 +67,20 @@ public class RsaKeyProvider {
         return publicKey;
     }
 
+    /**
+     * Copie la clé PUBLIQUE (jamais la privée) dans un dossier partagé avec les autres services,
+     * qui n'ont besoin que de vérifier les signatures.
+     */
+    public void exportPublicKey(Path directory) {
+        try {
+            Files.createDirectories(directory);
+            writePem(directory.resolve("public.pem"), "PUBLIC KEY", publicKey.getEncoded());
+            log.info("Clé publique JWT exportée vers {}", directory.toAbsolutePath());
+        } catch (IOException e) {
+            throw new IllegalStateException("Impossible d'exporter la clé publique JWT", e);
+        }
+    }
+
     private static byte[] readPem(Path file) throws IOException {
         String pem = Files.readString(file, StandardCharsets.US_ASCII)
                 .replaceAll("-----[A-Z ]+-----", "")

@@ -39,6 +39,8 @@ smartops:
     # Dossier contenant private.pem (PKCS#8) et public.pem (X.509).
     # S'ils n'existent pas, ils sont générés au premier démarrage (développement uniquement).
     keys-dir: ${JWT_KEYS_DIR:./keys}
+    # Dossier où exporter la clé PUBLIQUE pour les autres services (Docker). Vide = pas d'export.
+    public-key-export-dir: ${JWT_PUBLIC_KEY_EXPORT_DIR:}
     issuer: smartops-user-service
     access-token-ttl: 15m
     refresh-token-ttl: 7d
