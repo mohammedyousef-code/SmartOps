@@ -21,7 +21,7 @@ public class RouteConfig {
         return builder.routes()
                 // Connexion : limite stricte (déclarée AVANT la route générale du user-service)
                 .route("auth-public", r -> r
-                        .path("/auth/login", "/auth/refresh", "/auth/logout")
+                        .path("/auth/login", "/auth/refresh", "/auth/logout", "/auth/password-reset/**")
                         .filters(f -> protect(f, "user-service", authLimiter, ipKeyResolver))
                         .uri(services.userUrl()))
                 .route("user-service", r -> r

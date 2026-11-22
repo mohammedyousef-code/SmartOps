@@ -37,15 +37,17 @@ public class UserService {
     private final TechnicianProfileRepository profiles;
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
+    private final UserEvents events;
 
     public UserService(UserRepository users, DepartmentRepository departments,
                        TechnicianProfileRepository profiles, RefreshTokenRepository refreshTokens,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, UserEvents events) {
         this.users = users;
         this.departments = departments;
         this.profiles = profiles;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -91,6 +93,7 @@ public class UserService {
         if (user.getRole() == Role.TECHNICIAN) {
             ensureTechnicianProfile(user);
         }
+        events.created(user);
         return UserResponse.from(user);
     }
 
@@ -107,6 +110,7 @@ public class UserService {
         if (user.getRole() == Role.TECHNICIAN) {
             ensureTechnicianProfile(user);
         }
+        events.updated(user);
         return UserResponse.from(user);
     }
 
@@ -121,8 +125,11 @@ public class UserService {
         }
         User user = find(id);
         user.setActive(active);
-        if (!active) {
+        if (active) {
+            events.updated(user);
+        } else {
             refreshTokens.revokeAllForUser(id);
+            events.deactivated(user);
         }
         return UserResponse.from(user);
     }
@@ -132,6 +139,7 @@ public class UserService {
         User user = find(userId);
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
+        events.updated(user);
         return UserResponse.from(user);
     }
 
@@ -143,6 +151,17 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         refreshTokens.revokeAllForUser(userId);
+    }
+
+    /**
+     * Republie user.updated pour TOUS les utilisateurs : resynchronise les consommateurs (notification-service)
+     * pour les comptes créés avant la mise en place des événements, ou après une perte de données.
+     */
+    @Transactional
+    public int republishAll() {
+        List<User> all = users.findAll();
+        all.forEach(events::updated);
+        return all.size();
     }
 
     private User find(Long id) {

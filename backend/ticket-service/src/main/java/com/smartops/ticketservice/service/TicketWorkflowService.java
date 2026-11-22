@@ -159,6 +159,24 @@ public class TicketWorkflowService {
         return closed;
     }
 
+    /**
+     * Déclenché par l'événement InterventionStarted : si le ticket est assigné à ce technicien et pas encore en cours,
+     * il passe en IN_PROGRESS (équivalent d'un ACCEPT implicite). Renvoie false si rien n'était à faire.
+     */
+    @Transactional
+    public boolean startFromIntervention(Long ticketId, Long technicianId, Instant now) {
+        Ticket ticket = tickets.findById(ticketId).orElse(null);
+        if (ticket == null || !technicianId.equals(ticket.getAssignedTo())
+                || (ticket.getStatus() != TicketStatus.ASSIGNED && ticket.getStatus() != TicketStatus.REOPENED)) {
+            return false;
+        }
+        if (ticket.getFirstResponseAt() == null) {
+            ticket.setFirstResponseAt(now);
+        }
+        moveTo(ticket, TicketStatus.IN_PROGRESS, null, "Intervention démarrée", now);
+        return true;
+    }
+
     private void moveTo(Ticket ticket, TicketStatus to, Long actorId, String reason, Instant now) {
         TicketStatus from = ticket.getStatus();
         TicketStateMachine.assertTransition(from, to);

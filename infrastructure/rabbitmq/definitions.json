@@ -1,0 +1,256 @@
+{
+  "exchanges": [
+    {
+      "name": "smartops.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "smartops.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "notification.domain-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "smartops.dlx",
+        "x-dead-letter-routing-key": "notification.domain-events"
+      }
+    },
+    {
+      "name": "notification.domain-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "notification.user-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "smartops.dlx",
+        "x-dead-letter-routing-key": "notification.user-events"
+      }
+    },
+    {
+      "name": "notification.user-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "audit.all-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "smartops.dlx",
+        "x-dead-letter-routing-key": "audit.all-events"
+      }
+    },
+    {
+      "name": "audit.all-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "ai.ticket-created",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "smartops.dlx",
+        "x-dead-letter-routing-key": "ai.ticket-created"
+      }
+    },
+    {
+      "name": "ai.ticket-created.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "ticket.ai-results",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "smartops.dlx",
+        "x-dead-letter-routing-key": "ticket.ai-results"
+      }
+    },
+    {
+      "name": "ticket.ai-results.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "ticket.intervention-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "smartops.dlx",
+        "x-dead-letter-routing-key": "ticket.intervention-events"
+      }
+    },
+    {
+      "name": "ticket.intervention-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "notification.domain-events",
+      "destination_type": "queue",
+      "routing_key": "ticket.*",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "notification.domain-events",
+      "destination_type": "queue",
+      "routing_key": "sla.*",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "notification.domain-events",
+      "destination_type": "queue",
+      "routing_key": "incident.*",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "notification.domain-events",
+      "destination_type": "queue",
+      "routing_key": "intervention.*",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "notification.domain-events",
+      "destination_type": "queue",
+      "routing_key": "notification.requested",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.dlx",
+      "vhost": "/",
+      "destination": "notification.domain-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "notification.domain-events",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "notification.user-events",
+      "destination_type": "queue",
+      "routing_key": "user.*",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.dlx",
+      "vhost": "/",
+      "destination": "notification.user-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "notification.user-events",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "audit.all-events",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.dlx",
+      "vhost": "/",
+      "destination": "audit.all-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "audit.all-events",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "ai.ticket-created",
+      "destination_type": "queue",
+      "routing_key": "ticket.created",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.dlx",
+      "vhost": "/",
+      "destination": "ai.ticket-created.dlq",
+      "destination_type": "queue",
+      "routing_key": "ai.ticket-created",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "ticket.ai-results",
+      "destination_type": "queue",
+      "routing_key": "ticket.analyzed",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.dlx",
+      "vhost": "/",
+      "destination": "ticket.ai-results.dlq",
+      "destination_type": "queue",
+      "routing_key": "ticket.ai-results",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.events",
+      "vhost": "/",
+      "destination": "ticket.intervention-events",
+      "destination_type": "queue",
+      "routing_key": "intervention.*",
+      "arguments": {}
+    },
+    {
+      "source": "smartops.dlx",
+      "vhost": "/",
+      "destination": "ticket.intervention-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "ticket.intervention-events",
+      "arguments": {}
+    }
+  ]
+}

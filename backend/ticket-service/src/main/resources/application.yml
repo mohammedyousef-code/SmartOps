@@ -29,6 +29,18 @@ spring:
     username: ${RABBITMQ_USER:smartops}
     password: ${RABBITMQ_PASSWORD}
     publisher-confirm-type: correlated
+    listener:
+      simple:
+        acknowledge-mode: auto          # ack si le traitement réussit, rejet si exception
+        prefetch: 10
+        default-requeue-rejected: false # un rejet envoie le message vers la DLQ (pas de boucle infinie)
+        missing-queues-fatal: false
+        retry:
+          enabled: true                 # 3 tentatives locales avec attente croissante, puis DLQ
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-attempts: 3
   security:
     oauth2:
       resourceserver:

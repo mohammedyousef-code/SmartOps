@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/users")
 public class UserController {
@@ -79,6 +81,13 @@ public class UserController {
     public UserResponse setActive(@PathVariable Long id, @Valid @RequestBody SetActiveRequest request,
                                   @AuthenticationPrincipal Jwt jwt) {
         return service.setActive(id, request.active(), actorId(jwt));
+    }
+
+    /** Republie un événement user.updated par utilisateur (resynchronisation des consommateurs). */
+    @PostMapping("/resync-events")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Integer> resyncEvents() {
+        return Map.of("published", service.republishAll());
     }
 
     // ----- Profil personnel (tout utilisateur authentifié) -----

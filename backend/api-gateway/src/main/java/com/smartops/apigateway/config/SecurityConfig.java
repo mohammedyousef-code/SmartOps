@@ -33,7 +33,8 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
-                        .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh", "/auth/logout").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh", "/auth/logout",
+                                "/auth/password-reset/request", "/auth/password-reset/confirm").permitAll()
                         .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
