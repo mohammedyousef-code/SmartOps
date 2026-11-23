@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT — SmartOps
 
-> **Dernière mise à jour : 2026-11-20** · Phase en cours : **Phase 3 (Backend)**
+> **Dernière mise à jour : 2026-11-21** · Phase en cours : **Phase 4 (communication distribuée) — livrée, tests en cours** (Phase 3 clôturée)
 > Ce fichier est la mémoire du projet. À coller (ou joindre) au début de toute nouvelle conversation avec l'assistant,
 > et à mettre à jour **à la fin de chaque phase** (section 13 « État d'avancement » + cases cochées section 12).
 
@@ -46,17 +46,17 @@ messagerie asynchrone (RabbitMQ), tolérance aux pannes, cohérence à terme, ob
 |---|---|---|---|---|
 | api-gateway | Spring Cloud Gateway | 8080 | — (Redis pour le rate limiting) | Point d'entrée, validation JWT, routage, circuit breaker, `X-Correlation-Id` |
 | user-service | Spring Boot | 8081 | `smartops_users_db` | Auth JWT RS256, utilisateurs, rôles, départements, compétences, profils techniciens |
-| ticket-service | Spring Boot | 8082 | `smartops_tickets_db` | Tickets, cycle de vie, SLA, assignation, commentaires, pièces jointes, outbox, stats de base |
-| intervention-service | Spring Boot | 8083 | `smartops_interventions_db` | Interventions, actions, rapports de résolution |
-| notification-service | Spring Boot | 8084 | `smartops_notifications_db` | Consommation d'événements, emails SMTP, notifications in-app, retries |
-| audit-service | Spring Boot | 8085 | `smartops_audit_db` | Journal immuable de tous les événements |
+| ticket-service | Spring Boot | 8082 | `smartops_tickets_db` | Tickets, cycle de vie, SLA, assignation, commentaires, pièces jointes, outbox, stats de base — ✅ validé |
+| intervention-service | Spring Boot | 8083 | `smartops_interventions_db` | Interventions, actions, rapports de résolution, outbox — 📦 livré |
+| notification-service | Spring Boot | 8084 | `smartops_notifications_db` | Notifications in-app + emails (SMTP/Mailpit), copie locale des destinataires, réessais d'emails — 📦 livré |
+| audit-service | Spring Boot | 8085 | `smartops_audit_db` | Journal d'audit en ajout seul, corps d'emails masqués — 📦 livré |
 | ai-service | Python / FastAPI | 8000 | `smartops_ai_db` + ChromaDB | Classification, résumé, similarité, RAG, abstraction du fournisseur LLM |
 | frontend | React + TypeScript + Vite | 5173 (dev) | — | Interface par rôle |
 | reporting-service | *(reporté)* | — | — | KPI calculés pour l'instant par `ticket-service` (`/stats`) |
 
-Infrastructure : MySQL 8.4 (un conteneur, **6 bases, 6 utilisateurs MySQL** avec droits limités à leur base),
-RabbitMQ 3.13 (+ management, ports 5672/15672), Redis 7, ChromaDB, Prometheus, Grafana (ces deux derniers + ChromaDB
-arrivent plus tard).
+La gateway applique un rate limiting Redis (1 req/s, rafale 5 sur /auth/login ; 50 req/s sur le reste), un circuit breaker par service et répond 503 JSON si un service est indisponible. Elle authentifie seulement : les rôles sont contrôlés par chaque service.
+
+Infrastructure : MySQL 8.4 (un conteneur, **6 bases, 6 utilisateurs MySQL** avec droits limités à leur base), RabbitMQ 3.13 (+ management, ports 5672/15672), Redis 7, Mailpit (SMTP de dev : SMTP 1025, interface 8025), ChromaDB, Prometheus, Grafana (ces deux derniers + ChromaDB arrivent plus tard).
 
 ## 5. Décisions d'architecture (et pourquoi)
 
@@ -76,6 +76,10 @@ arrivent plus tard).
 9. **Reporting-service reporté** ; gRPC non utilisé ; pas de Lombok ; `ddl-auto: none` (Flyway = seule source du schéma).
 10. **Refresh tokens** opaques, stockés hachés (SHA-256), **rotation** + détection de réutilisation (révocation de toutes
     les sessions de l'utilisateur).
+11. **Emails pilotés par la base** : le consommateur RabbitMQ crée des notifications ; une tâche planifiée envoie les emails avec réessais (30 s, 2 min, 10 min, 30 min, puis FAILED). Une panne SMTP ne bloque jamais la consommation.
+12. **Copie des destinataires** alimentée par user.* avec contrôle d'ancienneté (un événement plus vieux que l'état connu est ignoré) ; repli sur l'email porté par l'événement ; endpoint admin `POST /users/resync-events` pour resynchroniser.
+13. **Audit** : charge utile conservée telle quelle, sauf le corps des emails (masqué). Idempotence par `event_id` unique.
+14. **Réaction aux interventions** : `InterventionStarted` fait passer le ticket ASSIGNED/REOPENED en IN_PROGRESS ; `Completed/Cancelled` ajoute un commentaire « système » (sans nouvel événement, pas de boucle).
 
 ## 6. Messagerie RabbitMQ
 
@@ -94,13 +98,11 @@ arrivent plus tard).
 | `sla.warning` | SlaDeadlineApproaching | ticket | notification, audit |
 | `incident.escalated` | IncidentEscalated | ticket | notification, audit |
 | `intervention.started` / `intervention.completed` | InterventionStarted / Completed | intervention | ticket, notification, audit |
+| `intervention.cancelled` | InterventionCancelled | intervention | ticket, notification, audit |
 | `user.created` / `user.updated` / `user.deactivated` | événements utilisateur | user | notification, audit |
 | `notification.requested` | NotificationRequested (ex. mot de passe oublié) | user | notification |
 
-Queues prévues : `notification.domain-events`, `notification.user-events`, `audit.all-events` (`#`), `ai.ticket-created`,
-`ticket.ai-results`, `ticket.intervention-events` (+ une `.dlq` chacune).
-Distinction importante : **service arrêté** → les messages restent dans la queue durable ; **échec de traitement** →
-retries locaux (3, backoff exponentiel) puis DLQ.
+Topologie déclarée dans `infrastructure/rabbitmq/definitions.json` (chargée au démarrage, image `smartops-rabbitmq` avec plugins shovel et prometheus). Chaque queue a sa DLQ via `smartops.dlx`. Côté consommateurs : acquittement automatique, 3 tentatives (1 s, 2 s) puis DLQ ; `ticket.created` est aussi lié à `ai.ticket-created` et `ticket.analyzed` à `ticket.ai-results` (Phase 6).
 
 ## 7. Modèles de données (résumé)
 
@@ -109,9 +111,9 @@ retries locaux (3, backoff exponentiel) puis DLQ.
 - **tickets_db** : `tickets`, `categories` (8 du cahier des charges + compétence requise), `sla_policies`,
   `ticket_status_history`, `comments`, `attachments`, `assignment_rejections`, `ai_suggestions`, `outbox_events`,
   `processed_events`.
-- **interventions_db** (à venir) : `interventions`, `intervention_actions`, `outbox_events`, `processed_events`.
-- **notifications_db** (à venir) : `recipients` (copie), `notifications`, `notification_attempts`, `processed_events`.
-- **audit_db** (à venir) : `audit_events` (ajout seul, `event_id` unique).
+- **interventions_db** : `interventions`, `intervention_actions`, `outbox_events`, `processed_events`.
+- **notifications_db** : `recipients` (copie : rôle, actif, date de l'événement source), `notifications` (in-app + email_status PENDING/SENT/FAILED, tentatives, prochaine tentative), `notification_attempts`, `processed_events`.
+- **audit_db** : `audit_events` (event_id unique, entité, acteur, corrélation, charge utile JSON).
 - **ai_db** (à venir) : `documents`, `llm_usage`, `processed_events` ; ChromaDB (collection `tech_docs`).
 
 ## 8. Cycle de vie des tickets et SLA
@@ -165,7 +167,12 @@ $env:DB_PASSWORD        = "<mot de passe de la base du service, cf. .env>"
 $env:ADMIN_EMAIL        = "admin@smartops.local"      # user-service (1er démarrage)
 $env:ADMIN_PASSWORD     = "UnMotDePasseSolide123"     # user-service (1er démarrage)
 $env:RABBITMQ_PASSWORD  = "<RABBITMQ_PASSWORD du .env>"   # ticket-service et suivants
+$env:REDIS_PASSWORD     = "<REDIS_PASSWORD .env du>"      # api-gateway
 ```
+Deux modes de lancement : (A) développement : `docker compose up -d` (infrastructure) + services avec Maven ; (B) tout Docker : `docker compose --profile apps up -d --build`. Le `.env` doit contenir en plus ADMIN_EMAIL, ADMIN_PASSWORD et CORS_ALLOWED_ORIGINS. En mode Docker, la clé JWT privée reste dans le volume `jwt_private` (user-service seul) et la clé publique est partagée via `jwt_public`.
+
+Interfaces de dev : RabbitMQ http://localhost:15672, Mailpit http://localhost:8025. Tout dans Docker : `docker compose --profile apps up -d --build`. Le user-service a maintenant besoin de RABBITMQ_PASSWORD. Script de test : `scripts\publish-event.ps1`.
+
 Lancement d'un service : `cd backend\<service>` puis `mvn test` et `mvn spring-boot:run`.
 
 ## 12. Plan des phases (détails)
@@ -181,22 +188,23 @@ Lancement d'un service : `cd backend\<service>` puis `mvn test` et `mvn spring-b
 - [x] Monorepo, `docker-compose.yml` (MySQL, RabbitMQ, Redis, health checks, volumes, réseau), script de création des 6 bases/utilisateurs, `.env.example`, README
 - [x] Validé : 3 conteneurs `healthy`, 6 bases créées, droits isolés par service
 
-### Phase 3 — Backend (services métier + gateway) — 🔄 EN COURS
-- [x] **user-service** : auth (login, refresh avec rotation, logout, `/auth/me`), admin initial, CRUD utilisateurs / départements / compétences, profils techniciens, RBAC (`@PreAuthorize`) — validé à la main ; `mvn test` à relancer
-- [x] **ticket-service** (livré le 2026-11-20, **à valider**) : tickets, machine à états, actions, assignation + candidats classés, commentaires, pièces jointes, catégories, SLA + surveillance, clôture auto, stats, outbox → RabbitMQ, circuit breaker vers user-service, tests unitaires
-- [ ] **intervention-service** : interventions (description, dates, statut PLANNED/IN_PROGRESS/COMPLETED/CANCELLED, actions, rapport de résolution), vérification auprès du ticket-service que le technicien est bien assigné (JWT transmis + circuit breaker), outbox (`intervention.started/completed`), historique, tests
-- [ ] **api-gateway** : routage vers tous les services, validation JWT (clé publique), rate limiting Redis (dont `/auth/login`, protection force brute), circuit breaker + réponses 503 JSON propres (scénario 3), CORS, propagation `X-Correlation-Id`, tests
-- [ ] **Dockerisation** : Dockerfile de chaque service + ajout au `docker-compose.yml` (health checks Actuator, dépendances, volumes pour `uploads/` et clés JWT)
-- Critères de validation : `mvn test` vert dans chaque service ; scénario complet via la gateway (login → créer ticket → assigner → accepter → intervention → résoudre → confirmer) ; arrêt du user-service → les tickets restent utilisables, l'assignation répond 503.
+### Phase 3 — Backend (services métier + gateway) — ✅ TERMINÉE
+- [x] user-service (validé à la main ; `mvn test` à relancer)
+- [x] ticket-service (validé)
+- [x] intervention-service (livré le 2026-11-20, à valider)
+- [x] api-gateway (livrée le 2026-11-20, à valider : JWT, routes, rate limiting Redis, circuit breaker, CORS, correlation id)
+- [x] Dockerisation (compose profil `apps`, export de la clé publique JWT, health checks) — à valider
+- Critères restants : `mvn test` vert dans les 4 services ; scénario complet via la gateway ; panne d'un service → 503 propre ; tout en Docker `healthy`
 
-### Phase 4 — Communication distribuée — ⏳
-- Déclaration de la topologie (exchange, queues, bindings, DLX/DLQ) dans une définition RabbitMQ chargée au démarrage (pour qu'aucun événement ne soit perdu avant la création des queues)
-- **notification-service** : consommateurs idempotents, emails SMTP (Mailpit en développement), notifications in-app (`/notifications/me`), copie des destinataires via `user.*`, retries + DLQ
-- **audit-service** : consommateur `#`, table en ajout seul, `GET /audit-logs` (ADMIN)
-- Outbox + événements `user.*` dans le user-service ; consommateurs du ticket-service (`ticket.analyzed`, `intervention.*`)
-- Mot de passe oublié (`notification.requested`)
-- Décider l'authentification de service à service (token de service) pour les flux initiés par le système (ex. auto-assignation)
-- Expériences : scénario 1 (notification arrêté puis relancé), rejouer une DLQ, doublons (idempotence)
+### Phase 4 — Communication distribuée — 🔄 LIVRÉE, TESTS EN COURS
+- [x] Topologie RabbitMQ (definitions.json, DLQ, shovel)
+- [x] notification-service (consommateurs idempotents, emails avec réessais, in-app, copie des destinataires)
+- [x] audit-service (journal en ajout seul, masquage des secrets)
+- [x] user-service : outbox + user.*, mot de passe oublié, resynchronisation
+- [x] ticket-service : consommateur intervention.* (démarrage -> IN_PROGRESS, commentaires système)
+- [x] Mailpit, scripts d'expériences
+- [ ] À valider : `mvn test` (user, ticket, notification, audit), scénario complet, expériences 1 à 5
+- Reste pour plus tard : consommateurs ticket.analyzed / ai.ticket-created (Phase 6), authentification de service à service
 
 ### Phase 5 — Frontend — ⏳
 - React + TypeScript + Vite + Tailwind + React Router + Axios + TanStack Query + Recharts
@@ -225,8 +233,10 @@ Lancement d'un service : `cd backend\<service>` puis `mvn test` et `mvn spring-b
 |---|---|
 | 2026-11-15 | Phases 1 et 2 terminées ; user-service 3.1 (schéma Flyway) validé |
 | 2026-11-20 | user-service : auth (3.2) et gestion utilisateurs/départements/compétences/techniciens (3.3) validés à la main ; ticket-service livré (à valider) ; création de ce fichier |
+| 2026-11-20 | ticket-service validé ; intervention-service, api-gateway et dockerisation livrés (tests en cours) |
+| 2026-11-21 | Phase 3 clôturée ; Phase 4 livrée (RabbitMQ, notification, audit, mot de passe oublié) |
 
-**Prochaine action** : valider le ticket-service (`mvn test` + scénario), puis livrer intervention-service + api-gateway + dockerisation pour clore la Phase 3.
+**Prochaine action** : valider la Phase 4 (tests + expériences de pannes), puis Phase 5 : frontend React.
 
 ## 14. Points ouverts / dette technique
 
@@ -239,3 +249,10 @@ Lancement d'un service : `cd backend\<service>` puis `mvn test` et `mvn spring-b
 - Séparer l'utilisateur MySQL de migration de celui d'exécution (audit en ajout seul) ; Flyway avertit que MySQL 8.4 n'est pas officiellement testé (sans conséquence constatée).
 - Clés JWT : en production, fournies comme secret (jamais générées au démarrage).
 - Initialiser Git/GitHub (`git init`, premier commit, branche par fonctionnalité).
+- Gateway : spring-cloud-starter-gateway (déprécié au profit de ...-server-webflux dans Spring Cloud 2025.0) à migrer plus tard ; l'ordre des routes compte (auth-public avant user-service).
+- Les ports des services restent ouverts en mode Maven (développement) ; en mode Docker, seule la gateway (8080) est publiée.
+- Le rate limiting est par adresse IP ; derrière un proxy/ALB (AWS) il faudra utiliser X-Forwarded-For.
+- Les droits MySQL de l'audit-service ne bloquent pas encore UPDATE/DELETE (l'application n'en fait jamais) : à durcir avec deux utilisateurs (migration / exécution).
+- Les messages empoisonnés sont réessayés 3 fois avant la DLQ (acceptable, rapide) ; le rejeu depuis la DLQ passe par l'interface RabbitMQ (shovel).
+- Le token de réinitialisation transite dans l'événement RabbitMQ : masqué dans l'audit, mais visible dans les messages de la queue tant qu'ils ne sont pas consommés.
+- Le notification-service n'envoie les emails que toutes les 5 s (paramétrable).

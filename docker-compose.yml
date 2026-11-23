@@ -297,6 +297,21 @@ services:
       retries: 10
       start_period: 45s
 
+  frontend:
+    profiles: ["apps"]
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}   # URL de la gateway vue du navigateur
+    container_name: smartops-frontend
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+    ports:
+      - "5173:80"          # http://localhost:5173 (même origine autorisée par le CORS de la gateway)
+    networks:
+      - smartops-net
+
 volumes:
   mysql_data:
   rabbitmq_data:
