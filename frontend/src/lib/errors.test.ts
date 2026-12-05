@@ -1,6 +1,6 @@
 import { AxiosError, AxiosResponse } from 'axios'
 import { describe, expect, it } from 'vitest'
-import { getErrorMessage, getFieldErrors, isServiceUnavailable } from './errors'
+import { getErrorMessage, getFieldErrors, isNotFound, isServiceUnavailable } from './errors'
 
 function axiosError(status: number | null, data: unknown = {}): AxiosError {
   const response = status === null ? undefined : ({ status, statusText: '', headers: {}, config: {}, data } as AxiosResponse)
@@ -34,5 +34,13 @@ describe('getFieldErrors / isServiceUnavailable', () => {
     expect(isServiceUnavailable(axiosError(503))).toBe(true)
     expect(isServiceUnavailable(axiosError(null))).toBe(true)
     expect(isServiceUnavailable(axiosError(404))).toBe(false)
+  })
+})
+
+describe('isNotFound', () => {
+  it('recognises a 404 only', () => {
+    expect(isNotFound(axiosError(404))).toBe(true)
+    expect(isNotFound(axiosError(500))).toBe(false)
+    expect(isNotFound(new Error('x'))).toBe(false)
   })
 })

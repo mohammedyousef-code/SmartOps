@@ -180,3 +180,25 @@ export interface AiAnalysis {
 export interface RagSource { documentId: number; filename: string; page?: number; excerpt?: string }
 export interface RagAnswer { answer: string; sufficient: boolean; sources: RagSource[] }
 export interface DocumentInfo { id: number; filename: string; sizeBytes: number; status: string; chunkCount: number; createdAt: string }
+
+export type AiSuggestionStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'IGNORED'
+export interface AiSuggestion {
+  id: number
+  ticketId: number
+  categoryCode: string | null
+  priority: Priority | null
+  summary: string | null
+  similarTicketIds: number[]
+  source: string
+  status: AiSuggestionStatus
+  createdAt: string
+}
+/** Réponse de POST /ai/classify (format snake_case du cahier des charges). */
+export interface ClassifyResult {
+  category: string
+  priority: Priority
+  incident_type: string
+  department: string
+  required_skills: string[]
+  source: 'LLM' | 'FALLBACK'
+}

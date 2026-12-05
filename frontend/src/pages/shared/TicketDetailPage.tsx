@@ -10,7 +10,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { InterventionBadge, PriorityBadge, SlaBadge, StatusBadge } from '../../components/badges'
 import { useToast } from '../../components/Toast'
 import {
-  Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageSpinner, Select, ServiceUnavailable, Textarea,
+  Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, PageSpinner, Select, ServiceUnavailable, Textarea,
 } from '../../components/ui'
 import { getErrorMessage, isServiceUnavailable } from '../../lib/errors'
 import { PRIORITY_LABELS, STATUS_LABELS, formatBytes, formatDateTime, formatDuration } from '../../lib/format'
@@ -111,6 +111,9 @@ export default function TicketDetailPage() {
               {ticket.slaBreached && <p role="alert" className="rounded bg-red-50 p-2 text-xs text-red-700">SLA dépassé — escalade déclenchée.</p>}
             </dl>
           </Card>
+          {(user.role === 'ADMIN' || user.role === 'MANAGER' || ticket.assignedTo === user.id) && (
+            <AiSuggestionCard ticketId={ticketId} canDecide={user.role === 'ADMIN'} onDone={refreshAll} />
+          )}
           <HistorySection ticketId={ticketId} />
         </div>
       </div>
@@ -465,6 +468,59 @@ function InterventionsSection({ ticketId }: { ticketId: number }) {
           </li>
         ))}
       </ul>
+    </Card>
+  )
+}
+
+/* ---------------- suggestion de l'IA ---------------- */
+const SUGGESTION_STATUS: Record<string, string> = { ACCEPTED: 'Appliquée', REJECTED: 'Ignorée', IGNORED: 'Obsolète' }
+
+function AiSuggestionCard({ ticketId, canDecide, onDone }: { ticketId: number; canDecide: boolean; onDone: () => Promise<void> }) {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const categories = useCategories()
+  const query = useQuery({ queryKey: ['ai-suggestion', ticketId], queryFn: () => ticketsApi.aiSuggestion(ticketId), retry: false })
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['ai-suggestion', ticketId] })
+    await onDone()
+  }
+  const accept = useMutation({
+    mutationFn: () => ticketsApi.acceptAiSuggestion(ticketId),
+    onSuccess: async () => { toast.success('Suggestion appliquée'); await refresh() },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  })
+  const reject = useMutation({
+    mutationFn: () => ticketsApi.rejectAiSuggestion(ticketId),
+    onSuccess: async () => { toast.success('Suggestion ignorée'); await refresh() },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  })
+
+  // Pas d'analyse (service IA absent ou analyse pas encore arrivée) : la carte n'apparaît simplement pas
+  if (!query.data) return null
+  const s = query.data
+  const categoryName = categories.data?.find((c) => c.code === s.categoryCode)?.name ?? s.categoryCode
+  return (
+    <Card title="Suggestion de l'IA" actions={s.status !== 'PENDING' ? <Badge className="bg-slate-100 text-slate-600">{SUGGESTION_STATUS[s.status]}</Badge> : undefined}>
+      <dl className="space-y-2 text-sm">
+        {categoryName && <div className="flex justify-between gap-3"><dt className="text-slate-500">Catégorie</dt><dd className="font-medium">{categoryName}</dd></div>}
+        {s.priority && <div className="flex justify-between gap-3"><dt className="text-slate-500">Priorité</dt><dd className="font-medium">{PRIORITY_LABELS[s.priority]}</dd></div>}
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">Origine</dt><dd>{s.source === 'LLM' ? 'Modèle de langage' : 'Règles automatiques'}</dd></div>
+      </dl>
+      {s.summary && <p className="mt-3 rounded bg-slate-50 p-2 text-sm text-slate-700">{s.summary}</p>}
+      {s.similarTicketIds.length > 0 && (
+        <p className="mt-3 text-xs text-slate-500">
+          Tickets similaires : {s.similarTicketIds.map((id, index) => (
+            <span key={id}>{index > 0 && ', '}<Link className="text-brand-600 hover:underline" to={`/tickets/${id}`}>#{id}</Link></span>
+          ))}
+        </p>
+      )}
+      <p className="mt-3 text-xs text-slate-400">Suggestion automatique à vérifier : elle n'est jamais appliquée sans la décision d'un administrateur.</p>
+      {canDecide && s.status === 'PENDING' && (
+        <div className="mt-3 flex gap-2">
+          <Button small loading={accept.isPending} onClick={() => accept.mutate()}>Appliquer la suggestion</Button>
+          <Button small variant="secondary" loading={reject.isPending} onClick={() => reject.mutate()}>Ignorer</Button>
+        </div>
+      )}
     </Card>
   )
 }

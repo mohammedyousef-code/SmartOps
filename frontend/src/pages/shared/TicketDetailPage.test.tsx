@@ -1,25 +1,36 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Ticket, UserSummary } from '../../api/types'
+import type { AiSuggestion, Ticket, UserSummary } from '../../api/types'
 import { AuthContext, AuthContextValue } from '../../auth/AuthContext'
 import { ToastProvider } from '../../components/Toast'
 import { makeTicket, makeUser } from '../../test/factories'
 import TicketDetailPage from './TicketDetailPage'
 
 let currentTicket: Ticket
+let currentSuggestion: AiSuggestion | null = null
+const acceptAiSuggestion = vi.fn(async () => currentTicket)
+const rejectAiSuggestion = vi.fn(async () => undefined)
 
 vi.mock('../../api/tickets', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/tickets')>()
   return {
     ...original,
+    categoriesApi: {
+      ...original.categoriesApi,
+      list: vi.fn(async () => [{ id: 1, code: 'NETWORK', name: 'Problèmes réseau', requiredSkillCode: 'NETWORK_ADMINISTRATION', active: true }]),
+    },
     ticketsApi: {
       ...original.ticketsApi,
       get: vi.fn(async () => currentTicket),
       history: vi.fn(async () => []),
       comments: vi.fn(async () => []),
       attachments: vi.fn(async () => []),
+      aiSuggestion: vi.fn(async () => currentSuggestion),
+      acceptAiSuggestion: (...args: unknown[]) => acceptAiSuggestion(...(args as [])),
+      rejectAiSuggestion: (...args: unknown[]) => rejectAiSuggestion(...(args as [])),
     },
   }
 })
@@ -52,6 +63,9 @@ const button = (name: string) => screen.queryByRole('button', { name })
 describe('TicketDetailPage — actions selon le rôle', () => {
   beforeEach(() => {
     currentTicket = makeTicket()
+    currentSuggestion = null
+    acceptAiSuggestion.mockClear()
+    rejectAiSuggestion.mockClear()
   })
 
   it('shows the ticket header, description and SLA information', async () => {
@@ -98,5 +112,51 @@ describe('TicketDetailPage — actions selon le rôle', () => {
     expect(button('Assigner')).not.toBeInTheDocument()
     expect(button('Réassigner')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Nouveau commentaire')).not.toBeInTheDocument()
+  })
+
+  it("shows the AI suggestion to the admin who can apply or ignore it", async () => {
+    currentSuggestion = { id: 1, ticketId: 1, categoryCode: 'NETWORK', priority: 'HIGH', summary: 'Perte du Wi-Fi', similarTicketIds: [7], source: 'LLM', status: 'PENDING', createdAt: '2026-11-23T10:00:00Z' }
+    renderPage(makeUser({ id: 1, role: 'ADMIN', email: 'admin@smartops.local' }))
+    expect(await screen.findByText("Suggestion de l'IA")).toBeInTheDocument()
+    expect(screen.getByText('Perte du Wi-Fi')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '#7' })).toHaveAttribute('href', '/tickets/7')
+    expect(screen.getByText(/jamais appliquée sans la décision d'un administrateur/)).toBeInTheDocument()
+
+    await userEvent.click(button('Appliquer la suggestion')!)
+    expect(acceptAiSuggestion).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the admin ignore a suggestion', async () => {
+    currentSuggestion = { id: 1, ticketId: 1, categoryCode: 'NETWORK', priority: 'HIGH', summary: null, similarTicketIds: [], source: 'FALLBACK', status: 'PENDING', createdAt: '2026-11-23T10:00:00Z' }
+    renderPage(makeUser({ id: 1, role: 'ADMIN', email: 'admin@smartops.local' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ignorer' }))
+    expect(rejectAiSuggestion).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Règles automatiques')).toBeInTheDocument()
+  })
+
+  it('shows a decided suggestion without any decision button', async () => {
+    currentSuggestion = { id: 1, ticketId: 1, categoryCode: 'NETWORK', priority: 'HIGH', summary: null, similarTicketIds: [], source: 'LLM', status: 'ACCEPTED', createdAt: '2026-11-23T10:00:00Z' }
+    renderPage(makeUser({ id: 1, role: 'ADMIN', email: 'admin@smartops.local' }))
+    expect(await screen.findByText('Appliquée')).toBeInTheDocument()
+    expect(button('Appliquer la suggestion')).not.toBeInTheDocument()
+  })
+
+  it('lets the assigned technician read the suggestion but not decide, and hides it from the requester', async () => {
+    currentSuggestion = { id: 1, ticketId: 1, categoryCode: 'NETWORK', priority: 'HIGH', summary: 'Perte du Wi-Fi', similarTicketIds: [], source: 'LLM', status: 'PENDING', createdAt: '2026-11-23T10:00:00Z' }
+    currentTicket = makeTicket({ status: 'ASSIGNED', assignedTo: 20 })
+    const { unmount } = renderPage(makeUser({ id: 20, role: 'TECHNICIAN', email: 'tech@smartops.local' }))
+    expect(await screen.findByText('Perte du Wi-Fi')).toBeInTheDocument()
+    expect(button('Appliquer la suggestion')).not.toBeInTheDocument()
+    unmount()
+
+    renderPage(makeUser({ id: 10, role: 'EMPLOYEE' }))
+    await screen.findByRole('heading', { name: /TCK-2026-000001/ })
+    expect(screen.queryByText("Suggestion de l'IA")).not.toBeInTheDocument()
+  })
+
+  it('shows nothing when no analysis has arrived yet', async () => {
+    renderPage(makeUser({ id: 1, role: 'ADMIN', email: 'admin@smartops.local' }))
+    await screen.findByRole('heading', { name: /TCK-2026-000001/ })
+    expect(screen.queryByText("Suggestion de l'IA")).not.toBeInTheDocument()
   })
 })

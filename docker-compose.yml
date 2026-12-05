@@ -264,6 +264,65 @@ services:
       retries: 10
       start_period: 60s
 
+  ai-service:
+    profiles: ["apps"]
+    build: ./ai-service
+    container_name: smartops-ai-service
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "mysql+pymysql://smartops_ai:${AI_DB_PASSWORD}@mysql:3306/smartops_ai_db?charset=utf8mb4"
+      JWT_PUBLIC_KEY_PATH: /public-keys/public.pem
+      STORAGE_DIR: /srv/storage
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      VECTOR_STORE: ${VECTOR_STORE:-sql}
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+      # Fournisseur LLM : « none » par défaut = aucun appel externe (règles + extraits de documents)
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hash}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - jwt_public:/public-keys:ro
+      - ai_storage:/srv/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - smartops-net
+
+  # Base vectorielle ChromaDB : OPTIONNELLE (docker compose --profile chroma ... avec VECTOR_STORE=chroma dans .env)
+  chromadb:
+    profiles: ["chroma"]
+    image: chromadb/chroma:1.5.9   # même version que le client chromadb-client épinglé dans ai-service/requirements.txt
+    container_name: smartops-chromadb
+    restart: unless-stopped
+    volumes:
+      - chroma_data:/data
+    ports:
+      - "127.0.0.1:8001:8000"
+    networks:
+      - smartops-net
+
   api-gateway:
     <<: *spring-service
     profiles: ["apps"]
@@ -284,6 +343,7 @@ services:
       INTERVENTION_SERVICE_URL: http://intervention-service:8083
       NOTIFICATION_SERVICE_URL: http://notification-service:8084
       AUDIT_SERVICE_URL: http://audit-service:8085
+      AI_SERVICE_URL: http://ai-service:8000
       JWT_PUBLIC_KEY_LOCATION: file:/public-keys/public.pem
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
     ports:
@@ -319,6 +379,8 @@ volumes:
   jwt_private:
   jwt_public:
   uploads_data:
+  ai_storage:
+  chroma_data:
 
 networks:
   smartops-net:

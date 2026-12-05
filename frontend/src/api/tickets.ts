@@ -1,7 +1,8 @@
+import { isAxiosError } from 'axios'
 import { clean } from './clean'
 import { http } from './http'
 import type {
-  Attachment, Candidate, Category, HistoryEntry, Page, Priority, SlaPolicy, Stats, Ticket, TicketAction,
+  AiSuggestion, Attachment, Candidate, Category, HistoryEntry, Page, Priority, SlaPolicy, Stats, Ticket, TicketAction,
   TicketComment, TicketStatus,
 } from './types'
 
@@ -22,6 +23,14 @@ export const ticketsApi = {
   estimate: (id: number, minutes: number) => http.put<Ticket>(`/tickets/${id}/estimate`, { minutes }).then((r) => r.data),
   assign: (id: number, technicianId: number) => http.post<Ticket>(`/tickets/${id}/assign`, { technicianId }).then((r) => r.data),
   candidates: (id: number) => http.get<Candidate[]>(`/tickets/${id}/assignment-candidates`).then((r) => r.data),
+  /** Suggestion de l'IA pour ce ticket ; null tant qu'aucune analyse n'est arrivée (404). */
+  aiSuggestion: (id: number) =>
+    http.get<AiSuggestion>(`/tickets/${id}/ai-suggestion`).then((r) => r.data).catch((e: unknown) => {
+      if (isAxiosError(e) && e.response?.status === 404) return null
+      throw e
+    }),
+  acceptAiSuggestion: (id: number) => http.post<Ticket>(`/tickets/${id}/ai-suggestion/accept`).then((r) => r.data),
+  rejectAiSuggestion: (id: number) => http.post(`/tickets/${id}/ai-suggestion/reject`).then(() => undefined),
   action: (id: number, body: ActionBody) => http.post<Ticket>(`/tickets/${id}/actions`, body).then((r) => r.data),
 
   comments: (id: number) => http.get<TicketComment[]>(`/tickets/${id}/comments`).then((r) => r.data),

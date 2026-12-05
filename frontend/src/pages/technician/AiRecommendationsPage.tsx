@@ -5,7 +5,7 @@ import { aiApi } from '../../api/ai'
 import { ticketsApi } from '../../api/tickets'
 import { useAuth } from '../../auth/AuthContext'
 import { Badge, Card, EmptyState, ErrorState, PageHeader, PageSpinner, Select, ServiceUnavailable } from '../../components/ui'
-import { getErrorMessage, isServiceUnavailable } from '../../lib/errors'
+import { getErrorMessage, isNotFound, isServiceUnavailable } from '../../lib/errors'
 
 /**
  * Suggestions de l'IA pour un ticket. Ce sont des SUGGESTIONS, jamais des diagnostics garantis.
@@ -38,9 +38,11 @@ export default function AiRecommendationsPage() {
 
       {!ticketId && <EmptyState title="Sélectionnez un ticket" hint="Les suggestions s'affichent ici." />}
       {ticketId && analysis.isLoading && <PageSpinner />}
-      {ticketId && analysis.isError && (isServiceUnavailable(analysis.error)
-        ? <ServiceUnavailable service="Le service d'analyse IA" />
-        : <ErrorState message={getErrorMessage(analysis.error)} />)}
+      {ticketId && analysis.isError && (isNotFound(analysis.error)
+        ? <EmptyState title="Analyse pas encore disponible" hint="L'analyse arrive quelques secondes après la création du ticket. Si elle n'apparaît pas, le service IA est peut-être indisponible." />
+        : isServiceUnavailable(analysis.error)
+          ? <ServiceUnavailable service="Le service d'analyse IA" />
+          : <ErrorState message={getErrorMessage(analysis.error)} />)}
       {analysis.data && (
         <div className="space-y-4">
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">

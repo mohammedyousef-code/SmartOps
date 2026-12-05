@@ -32,3 +32,7 @@ export function getFieldErrors(error: unknown): Record<string, string> {
 export function isServiceUnavailable(error: unknown): boolean {
   return isAxiosError(error) && (!error.response || error.response.status === 503)
 }
+
+export function isNotFound(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 404
+}
