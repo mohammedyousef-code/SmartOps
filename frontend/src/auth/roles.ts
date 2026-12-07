@@ -39,6 +39,7 @@ export function navFor(role: Role): NavItem[] {
         { to: '/admin/assignment', label: 'Assignation' },
         { to: '/admin/sla', label: 'SLA & catégories' },
         { to: '/admin/reports', label: 'Rapports' },
+        { to: '/admin/docs', label: 'Documentation' },
         { to: '/admin/audit', label: "Journal d'audit" },
         ...COMMON,
       ]
@@ -49,6 +50,7 @@ export function navFor(role: Role): NavItem[] {
         { to: '/manager/technicians', label: 'Techniciens' },
         { to: '/manager/sla', label: 'Rapport SLA' },
         { to: '/manager/tickets', label: 'Tickets' },
+        { to: '/manager/docs', label: 'Documentation' },
         ...COMMON,
       ]
     case 'TECHNICIAN':

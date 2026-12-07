@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
-    llm_timeout_seconds: float = 20.0
-    llm_max_retries: int = 2
+    llm_timeout_seconds: float = 15.0
+    llm_max_retries: int = 1
     llm_breaker_threshold: int = 5
     llm_breaker_reset_seconds: float = 30.0
 

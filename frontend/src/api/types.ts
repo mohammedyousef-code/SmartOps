@@ -179,7 +179,7 @@ export interface AiAnalysis {
 }
 export interface RagSource { documentId: number; filename: string; page?: number; excerpt?: string }
 export interface RagAnswer { answer: string; sufficient: boolean; sources: RagSource[] }
-export interface DocumentInfo { id: number; filename: string; sizeBytes: number; status: string; chunkCount: number; createdAt: string }
+export interface DocumentInfo { id: number; filename: string; sizeBytes: number; status: string; chunkCount: number; error?: string | null; createdAt: string }
 
 export type AiSuggestionStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'IGNORED'
 export interface AiSuggestion {

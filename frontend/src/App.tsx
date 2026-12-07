@@ -71,6 +71,7 @@ export default function App() {
             <Route path="/admin/sla" element={<SlaConfigPage />} />
             <Route path="/admin/reports" element={<ReportsPage />} />
             <Route path="/admin/audit" element={<AuditLogsPage />} />
+            <Route path="/admin/docs" element={<DocumentationPage />} />
           </Route>
 
           {/* Manager */}
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="/manager/departments" element={<DepartmentStatsPage />} />
             <Route path="/manager/technicians" element={<TechnicianPerformancePage />} />
             <Route path="/manager/sla" element={<SlaReportPage />} />
+            <Route path="/manager/docs" element={<DocumentationPage />} />
             <Route path="/manager/tickets" element={<TicketListPage title="Tickets" subtitle="Suivi des tickets (lecture)." showCreator />} />
           </Route>
 

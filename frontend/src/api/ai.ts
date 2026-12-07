@@ -7,6 +7,7 @@ export const aiApi = {
   analysis: (ticketId: number) => http.get<AiAnalysis>(`/ai/tickets/${ticketId}/analysis`).then((r) => r.data),
   ask: (question: string) => http.post<RagAnswer>('/ai/rag/query', { question }).then((r) => r.data),
   documents: () => http.get<DocumentInfo[]>('/documents').then((r) => r.data),
+  deleteDocument: (id: number) => http.delete(`/documents/${id}`).then(() => undefined),
   uploadDocument: (file: File) => {
     const form = new FormData()
     form.append('file', file)

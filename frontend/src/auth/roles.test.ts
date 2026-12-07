@@ -32,6 +32,14 @@ describe('navFor', () => {
     const paths = navFor('ADMIN').map((i) => i.to)
     expect(paths).toContain('/admin/audit')
     expect(paths).toContain('/admin/sla')
+    expect(paths).toContain('/admin/docs')
     expect(navFor('EMPLOYEE').map((i) => i.to)).not.toContain('/admin/audit')
+  })
+
+  it('gives documentation access to admins (upload), technicians and managers (read), not to employees', () => {
+    expect(navFor('ADMIN').map((i) => i.to)).toContain('/admin/docs')
+    expect(navFor('MANAGER').map((i) => i.to)).toContain('/manager/docs')
+    expect(navFor('TECHNICIAN').map((i) => i.to)).toContain('/technician/docs')
+    expect(navFor('EMPLOYEE').map((i) => i.to.includes('docs'))).not.toContain(true)
   })
 })
